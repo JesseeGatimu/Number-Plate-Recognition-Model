@@ -1,9 +1,11 @@
 import cv2 
 import numpy as np
+import base64
 
 from fastapi import APIRouter, UploadFile, File, HTTPException
 from app.services.detector import detect_plates
 from app.services.ocr import recognize_plate
+from app.services.image_processor import annonate_image
 
 router=APIRouter()
 
@@ -70,9 +72,23 @@ async def detect_image(file:UploadFile=File(...)):
             "ocr_results":ocr_results,
             "coordinates":[x1,y1,x2,y2]
         })
+    annonated_image=annonate_image(image, recognized_plates)
+
+    success, encoded_image=cv2.imencode(".jpg",annonated_image)
+    if not success:
+        raise HTTPException(
+            status_code=500,
+            detail="Could not encode the annonated image"
+        )
+
+    # convert the jpeg bytes into Base64
+    image_base64=base64.b64encode(
+        encoded_image.tobytes()
+    ).decode("utf-8")
 
     return {
         "filename":file.filename,
         "total_detections":len(detections),
-        "recognized_plated":recognized_plates
+        "recognized_plated":recognized_plates,
+        "annonated_image":f"data:image/jpeg;base64,{image_base64}"
     }
